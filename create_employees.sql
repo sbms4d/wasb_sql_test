@@ -18,7 +18,7 @@ CREATE TABLE memory.default.EMPLOYEE (
 -- Insert data into the EMPLOYEE table.
 -- For manager_id, use NULL for employees who do not have a manager.
 INSERT INTO memory.default.EMPLOYEE (employee_id, first_name, last_name, job_title, manager_id) VALUES
-(1,'Ian','James','CEO','4),
+(1,'Ian','James','CEO',4),
 (2,'Umberto','Torrielli','CSO',1),
 (3,'Alex','Jacobson','MD EMEA',2),
 (4,'Darren','Poynton','CFO',2),
