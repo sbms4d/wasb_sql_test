@@ -18,7 +18,7 @@ SELECT
     csv_data.Quantity
 FROM
     (VALUES
-        -- Each ROW corresponds to a line in your provided CSV data.
+        -- Reformatted in csv the data from sparse txt recombined
         -- Format: (Employee_Name, Item_Description, Unit_Price, Quantity)
         ROW('Alex Jacobson', 'Drinks, lots of drinks', 6.50, 14),
         ROW('Alex Jacobson', 'More Drinks', 11.00, 20),
