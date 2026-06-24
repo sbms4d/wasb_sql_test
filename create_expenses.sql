@@ -1,0 +1,13 @@
+USE memory.default;
+
+CREATE TABLE IF NOT EXISTS expense (
+    employee_id TINYINT,
+    unit_price DECIMAL(8, 2),
+    quantity TINYINT
+);
+
+INSERT INTO expense VALUES (1, CAST(15.50 AS DECIMAL(8,2)), 2);
+INSERT INTO expense VALUES (2, CAST(120.00 AS DECIMAL(8,2)), 1);
+INSERT INTO expense VALUES (3, CAST(450.00 AS DECIMAL(8,2)), 3);
+INSERT INTO expense VALUES (1, CAST(5.00 AS DECIMAL(8,2)), 10);
+INSERT INTO expense VALUES (5, CAST(800.00 AS DECIMAL(8,2)), 2);
