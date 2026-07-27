@@ -166,3 +166,126 @@ code to github and take the rest of the afternoon off to ~~recover~~ relax!
 1. Upload all of your code to your forked github repo in a new branch, and create a pull request with your changes into 
 the qa_test branch.
 2. Share your branch name with your recruiting contact, who will be in touch regarding the results of your test.
+
+---
+
+## Solution notes
+
+### Interpretation of the source material
+
+The implementation keeps the source contract as written, with the following
+explicit interpretations:
+
+- `employee_id` is used throughout. The CSV header and every downstream task use
+  that spelling, so the single `exployee_id` occurrence is treated as a typo.
+- `invoice_ammount` is deliberately preserved because it is the column name in
+  the required `INVOICE` schema.
+- The cycle report returns one row for each employee who is actually in a
+  manager cycle. Each row includes a deterministic loop that starts and ends
+  with that employee; employees that merely lead into a cycle are excluded.
+- Invoice due dates are calculated relative to Trino's `current_date` at load
+  time. They are not frozen to dates from the development machine.
+- An invoice due in `N` months is paid in `N` month-end instalments, using
+  offsets `0` through `N - 1`. This starts payments at the end of the current
+  month and matches the supplied Catering Plus example.
+- Receipt and invoice item descriptions are intentionally not loaded because
+  the required schemas do not define columns for them.
+
+The same decisions are repeated as focused comments in the SQL files where
+they affect behavior.
+
+### Payment rounding
+
+Money is converted to integer cents before an invoice is divided into monthly
+instalments. When division leaves a remainder, one extra cent is assigned to
+each of the earliest instalments until the remainder is exhausted. For example,
+`4000.00` over six payments becomes four payments of `666.67` followed by two
+payments of `666.66`. This policy:
+
+- keeps every instalment within one cent of every other instalment;
+- is deterministic; and
+- reconciles every invoice exactly, without floating-point arithmetic.
+
+Instalments are grouped by supplier and payment month before the running
+balance is calculated, ensuring that a supplier receives at most one payment
+per month.
+
+### Run the SQL
+
+The validated environment uses Trino `483`, the `memory.default` catalog and
+schema, and a UTC Trino session. The container image used for validation was:
+
+```text
+trinodb/trino@sha256:db58cc93e593a2706553745f276bb119c9810e69918be56ecde088ba7ccb0534
+```
+
+From a WSL shell in the repository root, start Trino as described above, wait
+until it is ready, then run:
+
+```sh
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < create_employees.sql
+
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < create_expenses.sql
+
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < create_invoices.sql
+
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < find_manager_cycles.sql
+
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < calculate_largest_expensors.sql
+
+docker exec -i sexi-silverbullet trino \
+  --catalog memory --schema default --timezone UTC < generate_supplier_payment_plans.sql
+```
+
+The loaders are rerunnable: each drops and recreates only the tables it owns.
+No command uses `--ignore-errors`, so a SQL failure produces a nonzero exit.
+
+### Expected baseline results
+
+- `EMPLOYEE`: 9 rows.
+- `EXPENSE`: 7 rows totaling `2412.00`.
+- `SUPPLIER`: 5 rows.
+- `INVOICE`: 6 rows totaling `20000.00`.
+- Manager cycle members: employee IDs `1`, `2`, and `4`.
+- Largest-expensors report: Alex Jacobson, managed by Umberto Torrielli, with
+  `1682.00`.
+- Catering Plus payments: `1500.00`, `1500.00`, and `500.00`, with balances
+  `2000.00`, `500.00`, and `0.00`.
+
+### Automated tests
+
+The pytest suite executes the submitted SQL files rather than reproducing their
+queries in Python. It resets its Trino fixtures before and after each
+state-mutating test and checks:
+
+- exact baseline rows, columns, and decimal values;
+- aggregation of multiple expenses;
+- strict exclusion at exactly `1000.00`;
+- inclusion immediately above the threshold;
+- descending ordering and deterministic tie-breaking;
+- exclusion of employees below the threshold or without expenses;
+- loaded table schemas, fixture data, and reference integrity; and
+- lightweight cycle-report and payment-plan solution oracles.
+
+See [`tests/README.md`](tests/README.md) for the isolated environment and exact
+commands. Tests must run serially because they share Trino's in-memory
+`memory.default` schema. Missing files, connection/setup failures, SQL errors,
+and assertion failures are intentionally not skipped and produce a nonzero
+pytest exit.
+
+### Known limitations
+
+- Invoice dates are intentionally relative to the Trino session date, so
+  reloading in a later month produces later due and payment dates.
+- The cycle query sets `max_recursion_depth` to five because that is the longest
+  non-repeating manager chain in the supplied data. Raise the documented limit
+  deliberately if the query is reused with a deeper hierarchy.
+- The Memory connector is ephemeral. Restarting the container clears the data,
+  and the loader files must be rerun.
+- The test suite is deliberately serial because parallel tests would contend
+  for the same in-memory tables.
