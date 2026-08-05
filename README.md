@@ -142,3 +142,74 @@ code to github and take the rest of the afternoon off to ~~recover~~ relax!
 1. Upload all of your code to your forked github repo in a new branch, and create a pull request with your changes into 
 the main branch.
 2. Share your branch name with your recruiting contact, who will be in touch regarding the results of your test.
+
+---
+
+## Setup and Execution
+
+### Prerequisites
+
+- Docker Desktop installed and running
+- Python 3.9+ with pip
+
+### Start the Trino container
+
+The container must be started with host port mapping so the Python test client can connect:
+
+```bash
+docker run --name=sexi-silverbullet -p 8080:8080 -d trinodb/trino
+```
+
+Wait ~30 seconds for startup, then verify:
+
+```bash
+docker exec -it sexi-silverbullet trino --execute "SELECT 'ready'"
+```
+
+To reset the in-memory database at any time, restart the container:
+
+```bash
+docker restart sexi-silverbullet
+```
+
+### Execute the SQL files
+
+Run in dependency order (employees before expenses, supplier before invoice):
+
+```bash
+cat create_employees.sql    | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+cat create_expenses.sql     | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+cat create_invoices.sql     | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+cat find_manager_cycles.sql | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+cat calculate_largest_expensors.sql     | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+cat generate_supplier_payment_plans.sql | docker exec -i sexi-silverbullet trino --catalog memory --schema default
+```
+
+### Run the automated tests
+
+```bash
+pip install -r tests/requirements.txt
+pytest tests/ -v
+```
+
+The suite covers two SQL solutions across 21 tests:
+
+| Test file | SQL under test |
+|---|---|
+| `test_calculate_largest_expensors.py` | `calculate_largest_expensors.sql` |
+| `test_find_manager_cycles.py` | `find_manager_cycles.sql` |
+
+Each test controls the relevant tables directly so tests are fully isolated. Shared helpers (`run_sql_file`, `load_employees`, `column_names`) live in `conftest.py`. If the container is not reachable, pytest fails immediately with a connection error.
+
+### Catalog and schema
+
+All tables use `memory.default`. The in-memory catalog is reset whenever the container restarts; re-run the SQL files after any restart.
+
+### Key assumptions
+
+- `"N months from now"` means the last calendar day of the month that is N months after the current date (`last_day_of_month(date_add('month', N, current_date))`). This matches the Catering Plus sample in the README exactly.
+- `invoice_ammount` (double-m) is the authoritative column name as specified in the README.
+- Payment instalments are truncated (not rounded) to the nearest cent; the final instalment absorbs any remainder so each invoice sums to zero exactly.
+- Supplier IDs are assigned by case-insensitive alphabetical order of company name.
+- The manager-cycle query requires Trino 415 or later (supports `WITH RECURSIVE`). The `trinodb/trino:latest` image satisfies this requirement.
+- The Trino Python client does not accept a trailing semicolon; `run_query()` strips it before executing the SQL file.
