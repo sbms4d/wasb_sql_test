@@ -192,7 +192,7 @@ pip install -r tests/requirements.txt
 pytest tests/ -v
 ```
 
-The suite covers three SQL solutions across 29 tests:
+The suite covers two SQL solutions across 21 tests:
 
 | Test file | SQL under test |
 |---|---|
