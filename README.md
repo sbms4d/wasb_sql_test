@@ -166,3 +166,40 @@ code to github and take the rest of the afternoon off to ~~recover~~ relax!
 1. Upload all of your code to your forked github repo in a new branch, and create a pull request with your changes into 
 the qa_test branch.
 2. Share your branch name with your recruiting contact, who will be in touch regarding the results of your test.
+
+## Solution
+
+Tested with Trino 483. `exployee_id` is treated as a typo because the CSV and
+reports use `employee_id`. `invoice_ammount` is kept because that exact name is
+part of the required schema.
+
+The loaders are repeatable. Invoice dates use Trino's `current_date`. The last
+payment absorbs the rounding remainder, so every invoice closes to the cent.
+The cycle report returns cycle members only, not employees who lead into one.
+
+Start Trino:
+
+```bash
+docker run --name=sexi-silverbullet -p 8080:8080 -d trinodb/trino:483
+```
+
+Load the data:
+
+```bash
+docker exec -i sexi-silverbullet trino < create_employees.sql
+docker exec -i sexi-silverbullet trino < create_expenses.sql
+docker exec -i sexi-silverbullet trino < create_invoices.sql
+```
+
+Run the reports:
+
+```bash
+docker exec -i sexi-silverbullet trino < calculate_largest_expensors.sql
+docker exec -i sexi-silverbullet trino < find_manager_cycles.sql
+docker exec -i sexi-silverbullet trino < generate_supplier_payment_plans.sql
+```
+
+The expense tests rebuild their two tables before each case. They verify the
+exact result, aggregation, the strict `> 1000` boundary, manager lookup, and
+stable ordering for equal totals.
+See [`tests/README.md`](tests/README.md) for the commands.
