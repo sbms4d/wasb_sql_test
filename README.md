@@ -166,3 +166,22 @@ code to github and take the rest of the afternoon off to ~~recover~~ relax!
 1. Upload all of your code to your forked github repo in a new branch, and create a pull request with your changes into 
 the qa_test branch.
 2. Share your branch name with your recruiting contact, who will be in touch regarding the results of your test.
+
+## Automated Tests
+
+The automated tests validate `calculate_largest_expensors.sql` against the Trino database.
+
+Install the test dependencies:
+
+    python -m pip install -r tests/requirements.txt
+
+Make sure the SExI Trino container is running, then run:
+
+    python -m pytest -v
+
+The tests expect Trino to be available on localhost:8080.
+
+If the database needs to be reset before testing:
+
+    docker restart sexi-silverbullet
+
